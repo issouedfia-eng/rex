@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Professeur Rex — CP1 / CP2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="rex.css">
+</head>
+<body>
+<div class="app">
+
+  <div id="autre-fenetre" hidden style="background:#FFF3DD;border-bottom:3px solid #F2994A;padding:12px 18px;font-family:'Baloo 2';font-weight:700;color:#D97B23;text-align:center">🔇 Rex est ouvert dans une autre fenêtre — c’est elle qui parle. Fermez celle-ci.</div>
+  <div class="barre">
+    <div class="marque seulement-ecran"><span class="pastille">🦖</span> Professeur&nbsp;Rex</div>
+    <div class="spacer"></div>
+    <button class="btn ghost mini seulement-ecran" id="btn-tele">📺 Mode télé</button>
+    <button class="btn ghost mini seulement-ecran" id="btn-aide-tele">Comment diffuser&nbsp;?</button>
+    <button class="btn ghost mini seulement-ecran" id="btn-maison">🏠 Accueil</button>
+    <button class="btn ghost mini seulement-tv" id="btn-sortie-tele">Quitter le mode télé</button>
+  </div>
+
+  <div class="scene">
+
+    <!-- ====== colonne Rex ====== -->
+    <div class="col-rex" id="scene-rex"></div>
+    <!-- ====== colonne contenu ====== -->
+    <div class="carte" id="panneau"></div>
+
+  </div>
+</div>
+
+<dialog id="dlg-tele">
+  <div class="dcorps">
+    <h2>📺 Mettre Rex sur la télé</h2>
+    <p style="color:var(--encre2)">Trois façons, de la plus simple à la plus solide. Le micro reste celui de l'ordinateur ou de la tablette&nbsp;: l'enfant parle devant la machine, et c'est la télé qui montre.</p>
+    <ol>
+      <li><strong>Câble HDMI</strong> — le plus fiable, aucune coupure réseau. On branche l'ordinateur à la télé, puis on clique <em>Mode télé</em>.</li>
+      <li><strong>Chromecast / Google TV</strong> — dans Chrome&nbsp;: menu <kbd>⋮</kbd> → <strong>Caster…</strong> → <em>Sources</em> → <strong>Caster l'onglet</strong> → choisir la télé. Puis <em>Mode télé</em>.</li>
+      <li><strong>Apple TV / télé AirPlay</strong> — sur le Mac&nbsp;: <kbd>Centre de contrôle</kbd> → <strong>Recopie d'écran</strong> → choisir la télé.</li>
+    </ol>
+    <p style="color:var(--encre2)"><strong>Mode télé</strong> grossit tout (écriture, dessins, boutons) et passe en plein écran. Pour sortir&nbsp;: touche <kbd>Échap</kbd>.</p>
+    <button class="btn vert" id="dlg-ok">J'ai compris</button>
+  </div>
+</dialog>
+<script src="rex3d.js"></script>
+<script src="contenu-cp.js"></script>
+<script src="rex.js"></script>
+<script>
+(function(){
+"use strict";
+const {$,rnd,pick,mel,esc,norm,nf,parseNombre,estJuste,rendreVisuel,SAVOIRS,PROG,
+       dire,direSuite,taire,humeur,bip,ecouter,stopEcoute,MICRO_OK,memoire,sauver,
+       VOIX_EL,sonderVoixEL,chargerVoix,monterRex,panneauVoix,cablerPanneauVoix,
+       tirerQuestion,blocTechnique,jouerDemo} = window.REX;
+
+/* ---------- état et déroulé d'une séance ---------- */
+const S={prenom:'',niveau:'cp1',domaine:'tout',mode:'cours',notion:'',blocs:[],iBloc:0,iQ:0,q:null,essais:0,
+         resultats:[],etoiles:0,facile:{},suiteFautes:0,verrou:false,avance:false};
+const panneau=$('#panneau');
+
+const BRAVOS=['Bravo ! C’est juste !','Très bien ! Tu as trouvé !','Excellent ! Continue comme ça !','Parfait ! Tu es fort !','Oui ! C’est exactement ça !','Super ! Je suis fier de toi !'];
+const COURAGES=['Presque ! Regarde encore une fois.','Ce n’est pas ça. Essaie encore, tu vas y arriver.','Pas tout à fait. Réfléchis bien et réessaie.'];
+
+function etoilesHTML(){
+  const total=S.blocs.reduce((s,b)=>s+b.n,0);
+  const max=Math.min(total,10);
+  let h='';
+  for(let i=0;i<max;i++) h+='<span class="'+(i<S.etoiles?'':'off')+'">⭐</span>';
+  return h;
+}
+
+/* ---------- accueil ---------- */
+function accueil(){
+  taire(); humeur(''); stopEcoute(); clearTimeout(minuteurSuite); S.blocs=[]; S.q=null;
+  const mem=memoire();
+  S.prenom = S.prenom || mem.prenom || '';
+  const derniere = (mem.seances&&mem.seances.length) ? mem.seances[mem.seances.length-1] : null;
+  panneau.innerHTML=
+   '<div class="accueil">'+
+   '<h1>Bonjour '+(S.prenom?esc(S.prenom)+' !':'!')+'</h1>'+
+   '<p class="sous">Je suis Rex, ton maître dinosaure. On travaille la lecture et le calcul, puis je te dis où tu en es.</p>'+
+   '<div class="bloc"><span class="lab">Comment t’appelles-tu ?</span>'+
+     '<input type="text" id="in-prenom" placeholder="Ton prénom" autocomplete="off" spellcheck="false" value="'+esc(S.prenom)+'" maxlength="18"></div>'+
+   '<div class="bloc"><span class="lab">Ta classe</span><div class="choix" id="g-niveau">'+
+     '<button class="pill" data-v="cp1" aria-pressed="'+(S.niveau==='cp1')+'"><span class="emo">1️⃣</span> CP1</button>'+
+     '<button class="pill" data-v="cp2" aria-pressed="'+(S.niveau==='cp2')+'"><span class="emo">2️⃣</span> CP2</button>'+
+   '</div></div>'+
+   '<div class="bloc"><span class="lab">Aujourd’hui on travaille</span><div class="choix" id="g-domaine">'+
+     '<button class="pill" data-v="lecture" aria-pressed="'+(S.domaine==='lecture')+'"><span class="emo">📖</span> Lecture</button>'+
+     '<button class="pill" data-v="calcul" aria-pressed="'+(S.domaine==='calcul')+'"><span class="emo">🔢</span> Calcul</button>'+
+     '<button class="pill" data-v="tout" aria-pressed="'+(S.domaine==='tout')+'"><span class="emo">🌟</span> Les deux</button>'+
+   '</div></div>'+
+   '<div class="bloc"><span class="lab">Une notion précise ?</span>'+
+     '<select id="sel-notion" style="font-family:\'Baloo 2\';font-weight:700;font-size:1.05rem;padding:13px 16px;border-radius:16px;border:3px solid #F0E2C6;background:#fff;color:var(--encre);max-width:100%;width:min(520px,100%)">'+
+       listeNotions()+
+     '</select>'+
+     '<p class="sous" style="color:var(--encre2);margin:8px 0 0;font-size:.92rem">'+
+       'Une notion choisie, c’est une leçon puis une série dessus : <strong>dix exercices en lecture</strong>, '+
+       '<strong>vingt en calcul</strong>. Sinon, Rex pioche deux notions et fait la moitié de chaque.</p>'+
+   '</div>'+
+   '<div class="bloc"><span class="lab">Et comment ?</span><div class="choix" id="g-mode">'+
+     '<button class="pill" data-v="cours" aria-pressed="'+(S.mode==='cours')+'"><span class="emo">🦖</span> Rex explique, puis questions</button>'+
+     '<button class="pill" data-v="eval" aria-pressed="'+(S.mode==='eval')+'"><span class="emo">🎯</span> Évaluation : voir mon niveau</button>'+
+   '</div></div>'+
+   panneauVoix()+
+   '<div class="outils"><button class="btn vert" id="btn-go" style="font-size:1.35rem;padding:18px 30px">▶ On commence !</button>'+
+     (MICRO_OK?'<button class="btn ghost" id="btn-test-micro">🎤 Tester le micro</button>'
+              :'<span class="etiq">Micro indisponible dans ce navigateur — utilise Chrome ou Safari</span>')+
+   '</div>'+
+   '<div class="ecoute" id="ecoute" style="margin-top:10px"></div>'+
+   (derniere?'<p class="sous" style="margin-top:16px">Dernière séance : '+derniere.d+' — '+derniere.score+'/'+derniere.total+' réussies ('+derniere.niveau.toUpperCase()+').</p>':'')+
+   '</div>';
+
+  $('#in-prenom').addEventListener('input',e=>{S.prenom=e.target.value.trim();});
+  ['g-niveau','g-domaine','g-mode'].forEach(id=>{
+    $('#'+id).addEventListener('click',e=>{
+      const b=e.target.closest('.pill'); if(!b) return;
+      [...$('#'+id).children].forEach(x=>x.setAttribute('aria-pressed','false'));
+      b.setAttribute('aria-pressed','true');
+      if(id==='g-niveau'){ S.niveau=b.dataset.v; S.notion='';
+        const s2=$('#sel-notion'); if(s2) s2.innerHTML=listeNotions(); }
+      if(id==='g-domaine') S.domaine=b.dataset.v;
+      if(id==='g-mode') S.mode=b.dataset.v;
+    });
+  });
+  const sn=$('#sel-notion');
+  if(sn){ sn.value=S.notion||''; sn.addEventListener('change',()=>{ S.notion=sn.value; }); }
+  cablerPanneauVoix();
+  $('#btn-go').addEventListener('click',demarrer);
+  const tm=$('#btn-test-micro');
+  if(tm) tm.addEventListener('click',()=>{
+    dire('Appuie sur le micro et dis : bonjour Rex.', ()=>{
+      ecouter(props=>{
+        $('#ecoute').textContent='J’ai entendu : « '+props[0]+' »';
+        humeur('saute',700); dire('Je t’entends très bien !');
+      });
+    });
+  });
+  humeur('coucou', 2600);
+  dire(S.prenom? 'Bonjour '+S.prenom+' ! Choisis ta classe, et on commence.' : 'Bonjour ! Je suis Rex, ton maître dinosaure. Choisis ta classe, et on commence.');
+}
+
+/* ---------- construction de la séance ---------- */
+function combien(id){
+  return (SAVOIRS[id] && SAVOIRS[id].dom==='lecture') ? 10 : 20;
+}
+
+function listeNotions(){
+  const prog=PROG[S.niveau];
+  const nom=id=>SAVOIRS[id]?SAVOIRS[id].nom:id;
+  const ligne=id=>'<option value="'+id+'">'+esc(nom(id))+' — '+combien(id)+' exercices</option>';
+  return '<option value="">🎲 Au hasard — Rex choisit</option>'+
+    '<optgroup label="📖 Lecture">'+prog.lecture.map(ligne).join('')+'</optgroup>'+
+    '<optgroup label="🔢 Calcul">'+prog.calcul.map(ligne).join('')+'</optgroup>';
+}
+
+function demarrer(){
+  const prog=PROG[S.niveau];
+  if(S.mode==='eval'){
+    const bassin = S.domaine==='tout' ? prog.lecture.concat(prog.calcul) : prog[S.domaine].slice();
+    S.blocs = mel(bassin).slice(0,5).map(id=>({id,lecon:false,n:2}));
+  } else if(S.notion && SAVOIRS[S.notion]){
+    /* une notion choisie : la leçon, puis une série dessus.
+       La lecture fatigue plus vite qu'un calcul : dix suffisent, contre vingt en calcul. */
+    S.blocs = [{id:S.notion, lecon:true, n:combien(S.notion)}];
+  } else {
+    let sk;
+    if(S.domaine==='tout') sk = [pick(prog.lecture), pick(prog.calcul)];
+    else sk = mel(prog[S.domaine]).slice(0,2);
+    S.blocs = sk.map(id=>({id, lecon:true, n:Math.round(combien(id)/2)}));
+  }
+  S.iBloc=0; S.iQ=0; S.resultats=[]; S.etoiles=0; S.facile={}; S.suiteFautes=0;
+  const mem=memoire(); mem.prenom=S.prenom; sauver(mem);
+  const intro = S.mode==='eval'
+    ? 'On va voir où tu en es. Je pose dix questions, et je ne t’aide pas trop. Prêt ?'
+    : (S.prenom? S.prenom+', ':'')+'on commence la leçon. Écoute-moi bien.';
+  humeur('saute',700);
+  let parti=false;
+  const lancer=()=>{ if(parti) return; parti=true; bloc(); };
+  dire(intro, lancer);
+  setTimeout(lancer, 7000);
+  panneau.innerHTML='<div class="accueil"><h1>C’est parti !</h1><p class="sous">Écoute Rex…</p>'+
+    '<button class="btn vert" id="btn-vite" style="margin-top:14px">On y va ▶</button></div>';
+  $('#btn-vite').addEventListener('click',()=>{ taire(); lancer(); });
+}
+
+function bloc(){
+  if(S.iBloc>=S.blocs.length){ bilan(); return; }
+  const b=S.blocs[S.iBloc];
+  if(b.lecon && S.iQ===0) vueLecon(); else poser();
+}
+
+/* ---------- leçon ---------- */
+function vueLecon(){
+  const b=S.blocs[S.iBloc], sv=SAVOIRS[b.id];
+  if(window.REX3D && REX3D.pret()) REX3D.tenue(sv.dom);
+  const demo = sv.lecon.demo;
+  const lignes = demo ? demo.map(e=>e.texte) : sv.lecon.lignes;
+
+  panneau.innerHTML=
+    '<div class="fil"><span class="etiq vert">Leçon '+(S.iBloc+1)+' / '+S.blocs.length+'</span>'+
+    '<span class="etiq">'+sv.nom+'</span></div>'+
+    '<div class="consigne">'+sv.lecon.titre+'</div>'+
+    '<div class="scenevis" id="scene-demo">'+
+      (demo ? '' : rendreVisuel(sv.lecon.visuel))+'</div>'+
+    '<ul id="lignes-lecon" style="font-family:\'Baloo 2\';font-weight:700;font-size:1.25rem;line-height:1.5;padding-left:22px;margin:0 0 18px">'+
+      lignes.map((l,i)=>'<li style="margin-bottom:8px;opacity:'+(demo?'.35':'1')+'" data-i="'+i+'">'+l+'</li>').join('')+'</ul>'+
+    '<div class="outils"><button class="btn vert" id="btn-suite">J’ai compris, on y va ▶</button>'+
+    '<button class="btn ghost mini" id="btn-redire">🔁 Revoir</button></div>';
+
+  const montrer = () => {
+    if(demo){
+      let i=0;
+      jouerDemoSuivie(demo, () => humeur('montre',1800), () => { eclairerLigne(i); i++; });
+    } else {
+      humeur('explique');
+      direSuite(sv.lecon.lignes, ()=>humeur('montre',1800));
+    }
+  };
+  $('#btn-suite').addEventListener('click',()=>{ taire(); poser(); });
+  $('#btn-redire').addEventListener('click',montrer);
+  montrer();
+}
+
+/* la ligne que Rex est en train de dire s'allume */
+function eclairerLigne(i){
+  document.querySelectorAll('#lignes-lecon li').forEach((l,k)=>{
+    l.style.opacity = (k===i) ? '1' : (k<i ? '.6' : '.35');
+    l.style.fontWeight = (k===i) ? '800' : '700';
+  });
+}
+
+/* même chose que jouerDemo, mais en prévenant à chaque étape */
+function jouerDemoSuivie(etapes, apres, avantChaque){
+  const hote = $('#scene-demo');
+  if(!hote){ if(apres) apres(); return; }
+  let i=0;
+  const pas = ()=>{
+    if(i >= etapes.length){ if(apres) apres(); return; }
+    if(avantChaque) avantChaque();
+    const e = etapes[i++];
+    hote.innerHTML = window.REX.rendreDemo(e);
+    humeur(e.humeur || 'explique');
+    dire(e.texte, ()=>setTimeout(pas, 400));
+  };
+  pas();
+}
+
+/* ---------- question ---------- */
+const ENCOURAGEMENTS=[
+  'Vas-y, tu peux le faire.',
+  'Prends ton temps. Je suis là.',
+  'Regarde bien, et choisis.',
+  'Essaie, même si tu n’es pas sûr. On apprend en essayant.',
+  'Tu y es presque. Respire, et regarde encore.'
+];
+let veilleAttente=[];
+function arreterAttente(){ veilleAttente.forEach(clearTimeout); veilleAttente=[]; }
+function lancerAttente(){
+  arreterAttente();
+  /* Rex ne reste pas planté : il se met à faire les cent pas, puis il encourage. */
+  veilleAttente.push(setTimeout(()=>{ if(!S.verrou) humeur('attend'); }, 11000));
+  [21000, 46000, 72000].forEach(function(quand, i){
+    veilleAttente.push(setTimeout(function(){
+      if(S.verrou || !S.q) return;
+      humeur('encourage', 3000);
+      dire(ENCOURAGEMENTS[i % ENCOURAGEMENTS.length], ()=>{ if(!S.verrou) humeur('attend'); });
+    }, quand));
+  });
+}
+
+function poser(){
+  const b=S.blocs[S.iBloc];
+  if(!b) return;                  // la séance est finie : plus rien à poser
+  const sv=SAVOIRS[b.id];
+  if(window.REX3D && REX3D.pret()) REX3D.tenue(sv.dom);
+  const avant = S.q ? S.q.consigne+'|'+S.q.reponse : '';
+  S.q = tirerQuestion(b.id, {facile: !!S.facile[b.id]});
+  for(let i=0; i<8 && (S.q.consigne+'|'+S.q.reponse)===avant; i++)
+    S.q = tirerQuestion(b.id, {facile: !!S.facile[b.id]});   // jamais deux fois de suite la même
+  S.essais=0; S.verrou=false; S.avance=false; clearTimeout(minuteurSuite);
+  vueQuestion();
+  humeur('montre', 2200);
+  dire(S.q.voix||S.q.consigne, lancerAttente);
+  lancerAttente();
+}
+
+function vueQuestion(){
+  const q=S.q, b=S.blocs[S.iBloc], sv=SAVOIRS[b.id];
+  panneau.innerHTML=
+    '<div class="fil"><span class="etiq vert">'+sv.nom+'</span>'+
+    '<span class="etiq">Question '+(S.iQ+1)+' / '+b.n+'</span>'+
+    '<span style="flex:1"></span><span class="etoiles">'+etoilesHTML()+'</span></div>'+
+    '<div class="consigne">'+q.consigne+'</div>'+
+    '<div class="scenevis'+(q.visuel?'':' vide')+'">'+rendreVisuel(q.visuel)+'</div>'+
+    (q.choix&&q.choix.length?
+      '<div class="reponses" id="reps">'+q.choix.map((c,i)=>'<button class="rep" data-i="'+i+'">'+c.t+'</button>').join('')+'</div>':'')+
+    '<div class="outils">'+
+      (MICRO_OK?'<button class="micro" id="btn-micro"><span>🎤</span> Parler</button>':'')+
+      '<button class="btn ghost mini" id="btn-redire">🔁 Répéter</button>'+
+      '<button class="btn ghost mini" id="btn-indice">💡 Indice</button>'+
+      '<button class="btn ghost mini" id="btn-sais-pas">Je ne sais pas</button>'+
+    '</div>'+
+    '<div class="ecoute" id="ecoute">'+(MICRO_OK?(q.choix&&q.choix.length?'':'Appuie sur le micro et dis ta réponse.'):'Le micro n’est pas disponible ici : réponds avec les boutons.')+'</div>';
+
+  const reps=$('#reps');
+  if(reps) reps.addEventListener('click',e=>{
+    const bt=e.target.closest('.rep'); if(!bt||bt.disabled) return;
+    repBouton(parseInt(bt.dataset.i,10), bt);
+  });
+  const bm=$('#btn-micro');
+  if(bm) bm.addEventListener('click',()=>ecouter(repMicro));
+  $('#btn-redire').addEventListener('click',()=>dire(S.q.voix||S.q.consigne));
+  $('#btn-indice').addEventListener('click',()=>{ humeur('reflechit',1200); dire(S.q.indice); });
+  $('#btn-sais-pas').addEventListener('click',()=>{
+    S.essais=2; traiter(false,null);
+  });
+}
+
+function repBouton(i, el){
+  const c=S.q.choix[i];
+  const ok = S.q.type==='nombre' ? Number(c.v)===Number(S.q.reponse) : norm(c.v)===norm(S.q.reponse);
+  traiter(ok, el);
+}
+function repMicro(props){
+  const ok = props.some(p=>estJuste(S.q,p));
+  let el=null;
+  if(ok && S.q.choix && S.q.choix.length){
+    const idx=S.q.choix.findIndex(c=> S.q.type==='nombre' ? Number(c.v)===Number(S.q.reponse) : norm(c.v)===norm(S.q.reponse));
+    if(idx>=0) el=document.querySelector('.rep[data-i="'+idx+'"]');
+  }
+  traiter(ok, el, props[0]);
+}
+
+function traiter(ok, el, entendu){
+  const q=S.q;
+  if(S.verrou) return;
+  arreterAttente();            // la question est déjà réglée : on ne compte rien deux fois
+  if(ok){
+    S.verrou=true;
+    if(el) el.classList.add('juste');
+    document.querySelectorAll('.rep').forEach(b=>b.disabled=true);
+    bip('ok'); humeur(S.essais===0?'bravo':'saute', 1800);
+    S.etoiles++; S.suiteFautes=0;
+    S.resultats.push({id:q.id,dom:q.dom,score:S.essais===0?1:.5});
+    if(S.essais===0 && S.facile[q.id] && Math.random()<.5) S.facile[q.id]=false;
+    fermerOutils();
+    if(window.REX3D && REX3D.pret()) REX3D.fete(S.essais===0 ? 3.4 : 2.2);
+    const mot=pick(BRAVOS)+(S.prenom&&Math.random()<.4?' '+S.prenom+' !':'');
+    dire(mot, suivante);
+    const z=$('#ecoute'); if(z) z.textContent='✅ '+(entendu?'« '+entendu+' » — ':'')+'Bonne réponse !';
+    return;
+  }
+  S.essais++;
+  bip('ko');
+  if(el){ el.classList.add('faux'); setTimeout(()=>el.classList.remove('faux'),900); }
+  const z=$('#ecoute'); if(z && entendu) z.textContent='Tu as dit : « '+entendu+' »';
+  if(S.essais<2){
+    humeur('oups',1200);
+    setTimeout(()=>{ if(!S.verrou) humeur('encourage',2600); }, 1200);
+    dire(pick(COURAGES)+' '+q.indice);
+    return;
+  }
+  S.verrou=true;
+  S.suiteFautes++;
+  S.resultats.push({id:q.id,dom:q.dom,score:0});
+  if(S.suiteFautes>=2){ S.facile[q.id]=true; S.suiteFautes=0; }
+  document.querySelectorAll('.rep').forEach(b=>{
+    b.disabled=true;
+    const c=S.q.choix[parseInt(b.dataset.i,10)];
+    const bon = S.q.type==='nombre' ? Number(c.v)===Number(S.q.reponse) : norm(c.v)===norm(S.q.reponse);
+    if(bon) b.classList.add('juste');
+  });
+  fermerOutils();
+  humeur('explique');
+  const coin=document.createElement('div');
+  coin.innerHTML=blocTechnique(q);
+  const outils=document.querySelector('.outils');
+  outils.parentNode.insertBefore(coin.firstChild, outils);
+  dire('Ce n’est pas grave. Je te donne une technique. '+q.technique+' '+q.explication,
+       ()=>{ humeur('encourage',1800); suivante(); });
+}
+
+let minuteurSuite=null;
+function fermerOutils(){
+  ['#btn-sais-pas','#btn-indice','#btn-micro'].forEach(sel=>{ const b=$(sel); if(b) b.disabled=true; });
+  stopEcoute();
+  const outils=document.querySelector('.outils');
+  if(outils && !$('#btn-suivant')){
+    const b=document.createElement('button');
+    b.className='btn vert'; b.id='btn-suivant'; b.textContent='Suivant ▶';
+    b.addEventListener('click',()=>{ taire(); suivante(); });
+    outils.prepend(b);
+  }
+  // l'enfant ne doit jamais rester bloqué si la voix ne se termine pas
+  clearTimeout(minuteurSuite);
+  minuteurSuite=setTimeout(suivante, 12000);
+}
+function suivante(){
+  arreterAttente();
+  if(S.avance) return;            // une seule avance par question
+  const b=S.blocs[S.iBloc];
+  if(!b) return;
+  S.avance=true; clearTimeout(minuteurSuite);
+  S.iQ++;
+  if(S.iQ>=b.n){
+    S.iBloc++; S.iQ=0;
+    if(S.iBloc>=S.blocs.length){ setTimeout(bilan,500); return; }
+    const sv=SAVOIRS[S.blocs[S.iBloc].id];
+    humeur('saute',700);
+    let passe=false;
+    const aller=()=>{ if(passe) return; passe=true; bloc(); };
+    dire('Bien ! On passe à autre chose : '+sv.nom.toLowerCase()+'.', ()=>setTimeout(aller,250));
+    setTimeout(aller, 6000);
+    return;
+  }
+  setTimeout(poser,420);
+}
+
+/* ============================================================
+   6. Bilan
+   ============================================================ */
+function bilan(){
+  clearTimeout(minuteurSuite);
+  const par={};
+  S.resultats.forEach(r=>{
+    par[r.id]=par[r.id]||{id:r.id,dom:r.dom,somme:0,n:0};
+    par[r.id].somme+=r.score; par[r.id].n++;
+  });
+  const lignes=Object.values(par);
+  const total=S.resultats.length;
+  const justes=S.resultats.filter(r=>r.score===1).length;
+  const points=S.resultats.reduce((s,r)=>s+r.score,0);
+  const pct= total? Math.round(points/total*100) : 0;
+  const verdict=p=> p>=.8?['acquis','Acquis']:p>=.5?['encours','En cours']:['revoir','À revoir'];
+  const [vcl,vtxt]=verdict(total?points/total:0);
+
+  const aTravailler=lignes.filter(l=>l.somme/l.n<.5).map(l=>SAVOIRS[l.id].nom);
+  const forts=lignes.filter(l=>l.somme/l.n>=.8).map(l=>SAVOIRS[l.id].nom);
+
+  panneau.innerHTML=
+    '<div class="fil"><span class="etiq vert">Bilan de la séance</span>'+
+    '<span class="etiq">'+(S.niveau.toUpperCase())+' · '+(S.mode==='eval'?'Évaluation':'Leçon')+'</span></div>'+
+    '<div style="display:flex;align-items:center;gap:22px;flex-wrap:wrap;margin:6px 0 18px">'+
+      '<div><div class="gros-score">'+justes+'/'+total+'</div>'+
+      '<div style="color:var(--encre2);font-weight:700">bonnes réponses du premier coup</div></div>'+
+      '<div><span class="badge '+vcl+'" style="font-size:1.2rem;padding:10px 18px">'+vtxt+' — '+pct+'%</span></div>'+
+    '</div>'+
+    '<div class="etoiles" style="margin-bottom:16px">'+'⭐'.repeat(Math.min(S.etoiles,12))+'</div>'+
+    '<div style="overflow-x:auto"><table class="bilan"><thead><tr><th>Ce qu’on a travaillé</th><th>Matière</th><th>Réussi</th><th>Niveau</th></tr></thead><tbody>'+
+    lignes.map(l=>{
+      const p=l.somme/l.n, [c,t]=verdict(p);
+      return '<tr><td style="font-weight:700">'+SAVOIRS[l.id].nom+'</td><td>'+(l.dom==='lecture'?'📖 Lecture':'🔢 Calcul')+'</td>'+
+             '<td>'+Math.round(p*100)+' %</td><td><span class="badge '+c+'">'+t+'</span></td></tr>';
+    }).join('')+
+    '</tbody></table></div>'+
+    '<div style="margin-top:18px;padding:16px;background:var(--sable2);border-radius:18px;font-weight:700">'+
+      (forts.length?'<div style="margin-bottom:6px">👍 Bien maîtrisé : '+forts.join(', ')+'.</div>':'')+
+      (aTravailler.length?'<div>🎯 À revoir la prochaine fois : '+aTravailler.join(', ')+'.</div>'
+                         :'<div>Rien à revoir pour aujourd’hui. Beau travail !</div>')+
+    '</div>'+
+    '<div class="outils" style="margin-top:20px">'+
+      '<button class="btn vert" id="btn-encore">▶ Une autre séance</button>'+
+      '<button class="btn ghost" id="btn-retour">🏠 Accueil</button>'+
+      '<button class="btn ghost mini seulement-ecran" id="btn-print">🖨️ Imprimer pour le maître</button>'+
+    '</div>';
+
+  $('#btn-encore').addEventListener('click',demarrer);
+  $('#btn-retour').addEventListener('click',accueil);
+  const bp=$('#btn-print'); if(bp) bp.addEventListener('click',()=>window.print());
+
+  const mem=memoire();
+  mem.prenom=S.prenom;
+  mem.seances=(mem.seances||[]).slice(-19);
+  mem.seances.push({d:new Date().toLocaleDateString('fr-FR'),niveau:S.niveau,domaine:S.domaine,mode:S.mode,score:justes,total:total});
+  sauver(mem);
+
+  humeur(pct>=50?'danse':'encourage', 4000);
+  let mot='C’est fini '+(S.prenom?S.prenom:'')+'. Tu as réussi '+nf(justes)+' questions sur '+nf(total)+'. ';
+  mot += pct>=80 ? 'C’est très bien, tu maîtrises bien ta leçon ! '
+       : pct>=50 ? 'C’est pas mal ! Encore un peu d’entraînement et ce sera parfait. '
+       : 'On va s’entraîner encore, et ça va rentrer. Ne t’inquiète pas. ';
+  if(aTravailler.length) mot += 'La prochaine fois, on travaille : '+aTravailler.join(', ')+'.';
+  dire(mot);
+}
+
+/* ============================================================
+   7. Mode télé, aide, clavier
+   ============================================================ */
+function modeTele(forcer){
+  const on = forcer!==undefined ? forcer : !document.body.classList.contains('tv');
+  document.body.classList.toggle('tv', on);
+  document.documentElement.classList.toggle('tv', on);
+  try{
+    if(on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(()=>{});
+    if(!on && document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  }catch(e){}
+}
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement){ document.body.classList.remove('tv'); document.documentElement.classList.remove('tv'); }
+});
+
+$('#btn-tele').addEventListener('click',()=>modeTele());
+$('#btn-sortie-tele').addEventListener('click',()=>modeTele(false));
+$('#btn-aide-tele').addEventListener('click',()=>$('#dlg-tele').showModal());
+$('#dlg-ok').addEventListener('click',()=>$('#dlg-tele').close());
+$('#btn-maison').addEventListener('click',()=>{ taire(); stopEcoute(); arreterAttente(); clearTimeout(minuteurSuite); S.avance=true; accueil(); });
+
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if(e.code==='Space'){ const b=$('#btn-micro'); if(b){ e.preventDefault(); b.click(); } }
+  if(e.key==='r'||e.key==='R'){ const b=$('#btn-redire'); if(b) b.click(); }
+});
+
+/* premier geste : débloquer la voix sur iOS / Safari */
+function debloquer(){
+  try{ if('speechSynthesis' in window){ const u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); } }catch(e){}
+  try{ ctx = ctx || new (window.AudioContext||window.webkitAudioContext)(); if(ctx.state==='suspended') ctx.resume(); }catch(e){}
+  document.removeEventListener('pointerdown',debloquer);
+}
+document.addEventListener('pointerdown',debloquer);
+
+monterRex('#scene-rex');
+const memDepart=memoire();
+if(memDepart.voix) Object.assign(REX.voix, memDepart.voix);
+chargerVoix();
+sonderVoixEL().then(()=>accueil());
+
+if(/[?&]debug/.test(location.search)){
+  window.__rex={estJuste:estJuste,parseNombre:parseNombre,nf:nf,norm:norm,SAVOIRS:SAVOIRS,PROG:PROG,S:S,
+                repMicro:repMicro,dire:dire,BRAVOS:BRAVOS,COURAGES:COURAGES,VOIX_EL:VOIX_EL};
+}
+})();
+</script>
+</body>
+</html>

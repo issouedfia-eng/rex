@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2E9E6B">
+<title>La manette de Rex</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="rex.css">
+<style>
+body{min-height:100vh}
+.manette{max-width:560px;margin:0 auto;padding:16px 16px 28px;display:flex;flex-direction:column;min-height:100vh;gap:14px}
+.tete{display:flex;align-items:center;gap:10px}
+.tete .pastille{width:40px;height:40px;border-radius:13px;background:var(--vert);display:grid;place-items:center;font-size:1.2rem}
+.tete .nom{font-family:'Baloo 2';font-weight:800;font-size:1.25rem}
+.lien{margin-left:auto;font-family:'Baloo 2';font-weight:700;font-size:.85rem;padding:7px 12px;border-radius:999px;background:#FFF3DD;color:var(--encre2)}
+.lien.on{background:#EAFAF1;color:var(--vert-f)}
+.ecran{background:var(--carte);border-radius:24px;padding:18px;box-shadow:0 12px 30px rgba(58,42,30,.10);border:3px solid #fff}
+.ecran .quoi{font-family:'Baloo 2';font-weight:800;font-size:1.5rem;line-height:1.25;margin:0 0 4px}
+.ecran .sous{color:var(--encre2);font-weight:700;margin:0}
+.touches{display:grid;grid-template-columns:1fr;gap:12px}
+.touche{
+  font-family:'Baloo 2';font-weight:800;font-size:1.8rem;padding:22px 16px;border-radius:22px;
+  border:4px solid #F0E2C6;background:#fff;box-shadow:0 6px 0 rgba(58,42,30,.10);
+  display:flex;align-items:center;gap:14px;cursor:pointer;width:100%;text-align:left;
+}
+.touche:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(58,42,30,.10)}
+.touche .n{display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--sable2);color:var(--encre2);font-size:.62em;flex:none}
+.touche.envoyee{border-color:var(--vert);background:#EAFAF1}
+.gros-micro{
+  font-family:'Baloo 2';font-weight:800;font-size:1.5rem;border:none;border-radius:28px;
+  padding:26px;background:var(--rouge);color:#fff;box-shadow:0 7px 0 #B8443D;width:100%;
+  display:flex;align-items:center;justify-content:center;gap:14px;cursor:pointer;
+}
+.gros-micro.on{background:var(--vert);box-shadow:0 7px 0 var(--vert-f);animation:pulse 1.1s infinite}
+.gros-micro:active{transform:translateY(5px);box-shadow:0 2px 0 #B8443D}
+.petites{display:flex;gap:10px}
+.petites .btn{flex:1;justify-content:center}
+.dit{font-family:'Baloo 2';font-weight:700;color:var(--encre2);min-height:1.5em;text-align:center}
+.pied{margin-top:auto;color:var(--encre2);font-size:.9rem;text-align:center;font-weight:600}
+.alerte{background:#FFF3DD;border:3px solid var(--orange);border-radius:22px;padding:16px}
+.alerte .titre{font-family:'Baloo 2';font-weight:800;color:var(--orange-f);margin:0 0 8px;font-size:1.1rem}
+.alerte p{margin:0 0 10px;font-weight:700;line-height:1.35}
+.alerte .sous{font-weight:600;color:var(--encre2);font-size:.9rem}
+.alerte code{background:#fff;padding:2px 7px;border-radius:7px;font-size:.88em;word-break:break-all}
+#vers-https{width:100%;justify-content:center;font-size:1.1rem;padding:16px;text-decoration:none}
+.dictee .btn{flex:none;white-space:nowrap}
+.dictee{display:flex;gap:8px}
+.dictee input{flex:1;font-family:'Baloo 2';font-weight:700;font-size:1.1rem;padding:14px;border-radius:16px;border:3px solid #F0E2C6;min-width:0}
+.dictee input:focus{outline:none;border-color:var(--vert)}
+</style>
+</head>
+<body>
+<div class="manette">
+
+  <div class="tete">
+    <span class="pastille">🦖</span>
+    <span class="nom">La manette de Rex</span>
+    <span class="lien" id="lien">…</span>
+  </div>
+
+  <div class="ecran">
+    <p class="quoi" id="quoi">En attente de la télé…</p>
+    <p class="sous" id="sous">Lance le dessin animé sur la télé. Quand Rex posera une question, elle arrivera ici.</p>
+  </div>
+
+  <div class="touches" id="touches"></div>
+
+  <button class="gros-micro" id="micro"><span>🎤</span> Parler</button>
+
+  <div class="alerte" id="alerte" hidden>
+    <p class="titre">🔒 Le micro a besoin d'une adresse sécurisée</p>
+    <p>Chrome n'ouvre le micro que sur <strong>https</strong> ou sur localhost. Sur
+       <code id="ici"></code>, il reste fermé — c'est une règle du navigateur, pas une panne.</p>
+    <a class="btn vert" id="vers-https" href="#">🔒 Ouvrir la version sécurisée</a>
+    <p class="sous">Le téléphone dira « connexion non privée » : <strong>Paramètres avancés</strong>,
+       puis <strong>Continuer</strong>. C'est notre propre certificat, une seule fois.</p>
+    <p class="titre" style="margin-top:14px">En attendant : le micro du clavier</p>
+    <div class="dictee">
+      <input type="text" id="dictee" placeholder="Appuie sur 🎤 du clavier, puis parle" autocomplete="off">
+      <button class="btn orange" id="envoyer-dictee">Envoyer</button>
+    </div>
+  </div>
+
+  <div class="dit" id="dit"></div>
+
+  <div class="petites">
+    <button class="btn ghost" id="redire">🔁 Répéter</button>
+    <button class="btn ghost" id="indice">💡 Indice</button>
+  </div>
+
+  <p class="pied">Le téléphone écoute et envoie seulement le texte à la télé.<br>Rien ne sort du wifi de la maison.</p>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $ = s => document.querySelector(s);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dernier = '', enEcoute = false, reco = null;
+
+/* ---------- ce que la télé affiche ---------- */
+async function suivreEcran(){
+  try{
+    const r = await fetch('/manette/ecran', {cache:'no-store'});
+    const e = await r.json();
+    majLien(true);
+    if(e && e.etat==='question'){
+      $('#quoi').textContent = e.consigne || 'Réponds à Rex';
+      $('#sous').textContent = 'Appuie sur la bonne réponse, ou parle.';
+      touches(e.choix||[]);
+    } else if(e && e.etat==='film'){
+      $('#quoi').textContent = 'Le dessin animé tourne 📺';
+      $('#sous').textContent = 'Rex reviendra tout à l’heure. Garde la manette près de toi.';
+      touches([]);
+    } else {
+      $('#quoi').textContent = 'En attente de la télé…';
+      $('#sous').textContent = 'Lance le dessin animé sur la télé.';
+      touches([]);
+    }
+  }catch(e){ majLien(false); }
+  setTimeout(suivreEcran, 1200);
+}
+function majLien(ok){
+  const l=$('#lien');
+  l.textContent = ok ? '● relié à la télé' : '○ télé introuvable';
+  l.classList.toggle('on', !!ok);
+}
+let choixActuels = [];
+function touches(liste){
+  if(JSON.stringify(liste)===JSON.stringify(choixActuels)) return;
+  choixActuels = liste;
+  $('#touches').innerHTML = liste.map((c,i)=>
+    '<button class="touche" data-i="'+i+'"><span class="n">'+(i+1)+'</span>'+
+    String(c).replace(/[&<>"]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[x]))+'</button>').join('');
+}
+
+/* ---------- envoyer à la télé ---------- */
+async function envoyer(type, donnees){
+  try{
+    await fetch('/manette/dire', {method:'POST', headers:{'Content-Type':'application/json'},
+                                  body: JSON.stringify({type, donnees})});
+    majLien(true);
+  }catch(e){ majLien(false); }
+}
+
+$('#touches').addEventListener('click', e=>{
+  const b = e.target.closest('.touche'); if(!b) return;
+  b.classList.add('envoyee'); setTimeout(()=>b.classList.remove('envoyee'), 600);
+  if(navigator.vibrate) navigator.vibrate(30);
+  envoyer('reponse', {i: parseInt(b.dataset.i,10)});
+});
+$('#redire').addEventListener('click', ()=>envoyer('repeter'));
+$('#indice').addEventListener('click', ()=>envoyer('indice'));
+
+/* ---------- le micro du téléphone ---------- */
+$('#micro').addEventListener('click', ()=>{
+  if(!SR){ $('#dit').textContent = 'Ce navigateur ne sait pas écouter. Utilise Chrome, ou les boutons.'; return; }
+  if(enEcoute){ try{ reco.stop(); }catch(e){} return; }
+  try{ reco = new SR(); }catch(e){ return; }
+  reco.lang='fr-FR'; reco.interimResults=true; reco.maxAlternatives=5; reco.continuous=false;
+  let fini=false;
+  enEcoute=true;
+  $('#micro').classList.add('on'); $('#micro').innerHTML='<span>🎙️</span> Je t’écoute…';
+  $('#dit').textContent='…';
+  reco.onresult = ev=>{
+    const r = ev.results[ev.results.length-1];
+    const props=[]; for(let i=0;i<r.length;i++) props.push(r[i].transcript);
+    $('#dit').textContent = '« '+props[0]+' »';
+    if(r.isFinal && !fini){ fini=true; dernier=props[0]; envoyer('micro', {props}); fin(); }
+  };
+  reco.onerror = ev=>{
+    fin();
+    $('#dit').textContent = ev.error==='not-allowed'
+      ? 'Le micro est bloqué. Autorise-le, ou réponds avec les boutons.'
+      : 'Je n’ai rien entendu. Appuie et parle fort.';
+  };
+  reco.onend = ()=>{ if(!fini) fin(); };
+  try{ reco.start(); }catch(e){ fin(); }
+  setTimeout(()=>{ if(enEcoute) try{ reco.stop(); }catch(e){} }, 8000);
+});
+function fin(){
+  enEcoute=false;
+  $('#micro').classList.remove('on');
+  $('#micro').innerHTML='<span>🎤</span> Parler';
+}
+
+/* ---------- si le micro est interdit ici, on le dit et on propose deux voies ---------- */
+async function verifierMicro(){
+  const sur = window.isSecureContext;
+  if(SR && sur) return;                       // tout va bien
+  $('#micro').style.display='none';
+  $('#alerte').hidden=false;
+  $('#ici').textContent = location.origin;
+  try{
+    const r = await fetch('/manette/adresses');
+    const e = await r.json();
+    const hote = location.hostname;
+    $('#vers-https').href = 'https://'+hote+':'+(e.port_tls||(Number(location.port)+1))+'/manette.html';
+  }catch(e){
+    $('#vers-https').href = 'https://'+location.hostname+':'+(Number(location.port)+1)+'/manette.html';
+  }
+  if(!SR && sur){
+    $('.alerte .titre').textContent = '🎤 Ce navigateur ne sait pas écouter';
+    $('#vers-https').style.display='none';
+  }
+}
+function envoyerDictee(){
+  const v = $('#dictee').value.trim();
+  if(!v) return;
+  envoyer('micro', {props:[v]});
+  $('#dit').textContent = '« '+v+' » envoyé à la télé';
+  $('#dictee').value='';
+}
+$('#envoyer-dictee').addEventListener('click', envoyerDictee);
+$('#dictee').addEventListener('keydown', e=>{ if(e.key==='Enter') envoyerDictee(); });
+
+verifierMicro();
+suivreEcran();
+})();
+</script>
+</body>
+</html>

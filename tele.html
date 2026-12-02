@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rex Pause — le dessin animé qui pose des questions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="rex.css">
+<style>
+/* ---------- la salle de projection ---------- */
+body.projection{background:#0C0A09;overflow:hidden}
+#salle{position:fixed;inset:0;display:none;background:#0C0A09}
+body.projection #salle{display:block}
+#film{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#cadre, #cadre iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#souci{
+  position:absolute;inset:0;z-index:15;display:none;place-items:center;text-align:center;
+  background:rgba(12,10,9,.94);padding:30px;
+}
+#souci.ouvert{display:grid}
+#souci .boite{max-width:620px;background:var(--carte);border-radius:26px;padding:28px}
+#souci h3{font-family:'Baloo 2';font-weight:800;font-size:1.8rem;margin:0 0 10px}
+#souci p{font-weight:700;line-height:1.4;margin:0 0 16px}
+
+/* le bandeau d'avertissement, discret, en haut */
+#bandeau{
+  position:absolute;top:22px;left:50%;transform:translateX(-50%) translateY(-200%);
+  background:rgba(255,247,232,.96);color:var(--encre);border-radius:999px;
+  padding:12px 26px;font-family:'Baloo 2';font-weight:800;font-size:1.5rem;
+  box-shadow:0 10px 30px rgba(0,0,0,.4);transition:transform .45s cubic-bezier(.2,1.4,.5,1);
+  display:flex;align-items:center;gap:12px;z-index:5;
+}
+#bandeau.montre{transform:translateX(-50%) translateY(0)}
+
+/* l'écran de pause par-dessus le film */
+#pause{
+  position:absolute;inset:0;z-index:10;display:none;
+  background:rgba(12,10,9,.92);
+  backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+  padding:clamp(14px,3vh,40px);overflow:auto;
+}
+#pause.ouvert{display:grid;grid-template-columns:minmax(240px,30%) 1fr;gap:clamp(14px,2.5vw,36px);align-items:center}
+@media (max-width:900px){ #pause.ouvert{grid-template-columns:1fr;align-content:start} }
+#pause .carte{background:var(--carte);max-height:92vh;overflow:auto}
+#pause .col-rex{position:static}
+
+/* les réponses, numérotées pour la télécommande */
+.rep .num{
+  display:inline-grid;place-items:center;width:1.7em;height:1.7em;margin-right:.5em;
+  border-radius:50%;background:var(--sable2);color:var(--encre2);font-size:.62em;vertical-align:middle;
+}
+.rep:focus-visible{outline:5px solid var(--jaune);outline-offset:4px}
+.rep.vise{border-color:var(--jaune);background:#FFFBF0;box-shadow:0 0 0 5px rgba(246,198,75,.45),0 6px 0 rgba(58,42,30,.10)}
+
+/* le compte à rebours de reprise */
+#reprise{
+  position:absolute;inset:0;z-index:20;display:none;place-items:center;
+  background:rgba(12,10,9,.9);color:#fff;text-align:center;
+}
+#reprise.ouvert{display:grid}
+#reprise .gros{font-family:'Baloo 2';font-weight:800;font-size:clamp(5rem,22vh,16rem);line-height:1;color:var(--jaune)}
+#reprise .dit{font-family:'Baloo 2';font-weight:700;font-size:clamp(1.2rem,3.4vh,2.4rem);margin-top:10px}
+
+/* liste des films choisis */
+.films{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:190px;overflow:auto}
+.film{display:flex;align-items:center;gap:10px;background:#FFF3DD;border-radius:14px;padding:10px 14px;font-weight:700}
+.film .n{width:26px;height:26px;border-radius:50%;background:var(--vert);color:#fff;display:grid;place-items:center;font-size:.85rem;flex:none}
+.film .d{color:var(--encre2);font-weight:600;font-size:.9rem;margin-left:auto;flex:none}
+label.fichier{display:inline-flex}
+label.fichier input{display:none}
+.onglets{display:flex;gap:8px;margin-bottom:12px}
+.onglet{font-family:'Baloo 2';font-weight:700;border:none;background:#FFF3DD;border-radius:14px 14px 0 0;padding:11px 18px;cursor:pointer}
+.onglet[aria-selected="true"]{background:var(--vert);color:#fff}
+</style>
+</head>
+<body>
+
+<!-- ============ réglage ============ -->
+<div class="app" id="reglage">
+  <div id="autre-fenetre" hidden style="background:#FFF3DD;border-bottom:3px solid #F2994A;padding:12px 18px;font-family:'Baloo 2';font-weight:700;color:#D97B23;text-align:center">🔇 Rex est ouvert dans une autre fenêtre — c’est elle qui parle. Fermez celle-ci.</div>
+  <div class="barre">
+    <div class="marque"><span class="pastille">🦖</span> Rex&nbsp;Pause</div>
+    <div class="spacer"></div>
+    <a class="btn ghost mini" href="index.html">📖 Les séances de cours</a>
+  </div>
+
+  <div class="scene">
+    <div class="col-rex" id="scene-rex"></div>
+
+    <div class="carte">
+      <h1 style="font-size:2.1rem;margin-bottom:6px">Le dessin animé qui pose des questions</h1>
+      <p class="sous" style="color:var(--encre2);margin:0 0 18px">
+        L'enfant regarde son dessin animé. Toutes les quinze minutes, Rex arrête l'image et pose
+        une question. Bonne réponse&nbsp;: le film repart. Sinon, Rex explique et repose une
+        question plus facile — et le film attend.
+      </p>
+
+      <div class="bloc"><span class="lab">Le dessin animé</span>
+        <div class="onglets" id="g-source">
+          <button class="onglet" data-v="fichiers" aria-selected="true">📁 Mes fichiers</button>
+          <button class="onglet" data-v="youtube" aria-selected="false">▶️ Lien YouTube</button>
+        </div>
+        <div id="src-fichiers">
+          <label class="btn vert fichier">📁 Choisir les vidéos
+            <input type="file" id="in-films" accept="video/*" multiple>
+          </label>
+          <div class="films" id="liste-films"></div>
+          <p class="sous" style="color:var(--encre2);margin:10px 0 0;font-size:.92rem">
+            Les fichiers restent sur l'appareil, rien n'est envoyé. On peut en choisir plusieurs&nbsp;:
+            ils s'enchaînent.
+          </p>
+        </div>
+        <div id="src-youtube" hidden>
+          <input type="text" id="in-ytb" placeholder="Coller le lien d'une vidéo ou d'une playlist" autocomplete="off" style="width:100%">
+          <p class="sous" style="color:var(--encre2);margin:10px 0 0;font-size:.92rem">
+            Une vidéo (<code>youtube.com/watch?v=…</code>, <code>youtu.be/…</code>) ou toute une
+            <strong>playlist</strong> (<code>…&amp;list=PL…</code>) qui s'enchaînera toute seule.
+            Demande une connexion.
+          </p>
+          <p class="sous" style="color:var(--orange-f);margin:8px 0 0;font-size:.92rem;font-weight:700">
+            La vidéo doit jouer <strong>ici</strong>, dans Rex Pause. Si l'enfant regarde dans
+            l'application YouTube de la télé, aucune page ne peut arrêter l'image.
+          </p>
+          <div style="margin-top:12px">
+            <button class="btn ghost" id="btn-essai-yt">🔎 Tester ce lien</button>
+            <span class="etiq" id="verdict-yt" style="margin-left:10px;display:none"></span>
+          </div>
+          <div id="essai-yt" style="width:1px;height:1px;overflow:hidden;opacity:0;position:absolute"></div>
+        </div>
+      </div>
+
+      <div class="bloc"><span class="lab">Une pause toutes les…</span>
+        <div class="choix" id="g-minutes">
+          <button class="pill" data-v="10" aria-pressed="false">10 min</button>
+          <button class="pill" data-v="15" aria-pressed="true">15 min</button>
+          <button class="pill" data-v="20" aria-pressed="false">20 min</button>
+          <button class="pill" data-v="1" aria-pressed="false">1 min (essai)</button>
+        </div>
+      </div>
+
+      <div class="bloc"><span class="lab">La classe</span>
+        <div class="choix" id="g-niveau">
+          <button class="pill" data-v="cp1" aria-pressed="true"><span class="emo">1️⃣</span> CP1</button>
+          <button class="pill" data-v="cp2" aria-pressed="false"><span class="emo">2️⃣</span> CP2</button>
+        </div>
+      </div>
+
+      <div class="bloc"><span class="lab">On révise</span>
+        <div class="choix" id="g-domaine">
+          <button class="pill" data-v="lecture" aria-pressed="false"><span class="emo">📖</span> Lecture</button>
+          <button class="pill" data-v="calcul" aria-pressed="false"><span class="emo">🔢</span> Calcul</button>
+          <button class="pill" data-v="tout" aria-pressed="true"><span class="emo">🌟</span> Les deux</button>
+        </div>
+      </div>
+
+      <div class="bloc"><span class="lab">Bonnes réponses pour repartir</span>
+        <div class="choix" id="g-combien">
+          <button class="pill" data-v="1" aria-pressed="true">1</button>
+          <button class="pill" data-v="2" aria-pressed="false">2</button>
+          <button class="pill" data-v="3" aria-pressed="false">3</button>
+        </div>
+      </div>
+
+      <div class="outils">
+        <button class="btn vert" id="btn-lancer" style="font-size:1.3rem;padding:18px 28px">▶ Lancer sur la télé</button>
+        <button class="btn ghost mini" id="btn-aide">Comment l'envoyer sur la télé&nbsp;?</button>
+      </div>
+      <p class="sous" id="recap" style="margin-top:16px;color:var(--encre2)"></p>
+
+      <div class="bloc" id="bloc-manette" style="margin-top:18px" hidden>
+        <span class="lab">📱 Le téléphone comme micro et télécommande</span>
+        <div style="background:#EAFAF1;border:3px solid var(--vert-c);border-radius:18px;padding:14px 16px">
+          <p style="margin:0 0 8px;font-weight:700">Sur le téléphone, ouvre cette adresse&nbsp;:</p>
+          <p style="margin:0;font-family:'Baloo 2';font-weight:800;font-size:1.3rem;color:var(--vert-f);word-break:break-all"
+             id="adresse-manette">—</p>
+          <p class="sous" style="margin:10px 0 0;color:var(--encre2);font-size:.9rem">
+            Le téléphone doit être sur le même wifi. Il écoute, reconnaît la parole lui-même,
+            et n'envoie que le texte à la télé — aucun son ne circule.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ projection ============ -->
+<div id="salle">
+  <video id="film" playsinline></video>
+  <div id="cadre" hidden></div>
+  <div id="souci" hidden></div>
+
+  <div id="bandeau"><span>🦖</span><span id="bandeau-txt">Rex arrive dans 30 secondes…</span></div>
+
+  <div id="pause">
+    <div class="col-rex" id="scene-rex-2"></div>
+    <div class="carte" id="panneau"></div>
+  </div>
+
+  <div id="reprise">
+    <div>
+      <div class="gros" id="rebours">3</div>
+      <div class="dit" id="rebours-txt">Le dessin animé repart&nbsp;!</div>
+    </div>
+  </div>
+</div>
+
+<dialog id="dlg-aide">
+  <div class="dcorps">
+    <h2>📺 Envoyer Rex Pause sur la télé</h2>
+    <ol>
+      <li><strong>Chromecast / Google TV</strong> — dans Chrome&nbsp;: <kbd>⋮</kbd> → <strong>Caster…</strong> →
+          <em>Sources</em> → <strong>Caster l'onglet</strong> → choisir la télé. Le son et l'image partent avec.</li>
+      <li><strong>Apple TV</strong> — <kbd>Centre de contrôle</kbd> → <strong>Recopie d'écran</strong>.</li>
+      <li><strong>Câble HDMI</strong> — le plus sûr quand le réseau est capricieux.</li>
+      <li><strong>Télé Android / box</strong> — ouvrir cette page dans le navigateur de la télé,
+          ou installer l'application (à faire).</li>
+    </ol>
+    <p style="color:var(--encre2)">L'enfant répond avec la télécommande&nbsp;: les touches
+      <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>, ou les flèches puis <kbd>OK</kbd>. Le micro, lui,
+      reste sur l'appareil qui diffuse.</p>
+    <p style="color:var(--encre2)">Pour arrêter&nbsp;: garder <kbd>Échap</kbd> appuyé deux secondes.</p>
+    <button class="btn vert" id="dlg-ok">J'ai compris</button>
+  </div>
+</dialog>
+
+<script src="rex3d.js"></script>
+<script src="contenu-cp.js"></script>
+<script src="rex.js"></script>
+<script>
+(function(){
+"use strict";
+const {$,pick,esc,nf,rendreVisuel,estJuste,SAVOIRS,PROG,dire,taire,humeur,bip,
+       ecouter,stopEcoute,MICRO_OK,memoire,sauver,sonderVoixEL,chargerVoix,monterRex,
+       tirerQuestion,blocTechnique} = window.REX;
+
+const S = {
+  source:'fichiers', films:[], ytb:'', minutes:15, niveau:'cp1', domaine:'tout', combien:1,
+  iFilm:0, q:null, essais:0, reussites:0, verrou:false,
+  journal:[], pauses:0, enPause:false, prevenu:false, vues:0
+};
+
+const film=$('#film'), salle=$('#salle'),
+      pause=$('#pause'), panneau=$('#panneau'), bandeau=$('#bandeau'), reprise=$('#reprise');
+
+/* ---------------- réglage ---------------- */
+function groupe(id, champ, apres){
+  $('#'+id).addEventListener('click',e=>{
+    const b=e.target.closest('.pill,.onglet'); if(!b) return;
+    [...$('#'+id).children].forEach(x=>{ x.setAttribute(b.classList.contains('onglet')?'aria-selected':'aria-pressed','false'); });
+    b.setAttribute(b.classList.contains('onglet')?'aria-selected':'aria-pressed','true');
+    S[champ] = isNaN(b.dataset.v) ? b.dataset.v : parseInt(b.dataset.v,10);
+    if(apres) apres();
+    majRecap();
+  });
+}
+groupe('g-source','source',()=>{
+  $('#src-fichiers').hidden = S.source!=='fichiers';
+  $('#src-youtube').hidden  = S.source!=='youtube';
+});
+groupe('g-minutes','minutes'); groupe('g-niveau','niveau');
+groupe('g-domaine','domaine'); groupe('g-combien','combien');
+
+$('#in-films').addEventListener('change',e=>{
+  S.films=[...e.target.files];
+  $('#liste-films').innerHTML = S.films.map((f,i)=>
+    '<div class="film"><span class="n">'+(i+1)+'</span><span>'+esc(f.name)+'</span>'+
+    '<span class="d">'+(f.size/1048576).toFixed(0)+' Mo</span></div>').join('');
+  majRecap();
+});
+$('#in-ytb').addEventListener('input',e=>{ S.ytb=e.target.value.trim(); majRecap(); });
+
+function majRecap(){
+  const source = S.source==='fichiers'
+    ? (S.films.length? S.films.length+' vidéo'+(S.films.length>1?'s':'') : 'aucune vidéo choisie')
+    : (S.ytb? 'un lien YouTube' : 'aucun lien');
+  $('#recap').textContent = 'Pause toutes les '+S.minutes+' min · '+S.combien+' bonne'+(S.combien>1?'s':'')+
+    ' réponse'+(S.combien>1?'s':'')+' pour repartir · '+S.niveau.toUpperCase()+' · '+source+'.';
+}
+majRecap();
+
+/* ---------- essayer un lien avant de lancer la séance ---------- */
+let essaiYT=null, veilleEssai=null;
+$('#btn-essai-yt').addEventListener('click', async ()=>{
+  const v=$('#verdict-yt');
+  const dire2=(txt,couleur)=>{ v.style.display='inline-flex'; v.textContent=txt;
+                               v.style.background=couleur; v.style.color='#fff'; };
+  const {id, liste} = analyserLien(S.ytb);
+  if(!id && !liste){ dire2('Lien non reconnu', '#E05A52'); return; }
+  dire2('Essai en cours…', '#3D7EA6');
+  const ok = await chargerAPI();
+  if(!ok){ dire2('YouTube ne répond pas', '#E05A52'); return; }
+
+  if(essaiYT){ try{ essaiYT.destroy(); }catch(e){} essaiYT=null; }
+  const hote=document.getElementById('essai-yt');
+  if(!hote){ const d=document.createElement('div'); d.id='essai-yt';
+             d.style.cssText='width:1px;height:1px;overflow:hidden;opacity:0;position:absolute';
+             $('#src-youtube').appendChild(d); }
+  const fini=(txt,couleur)=>{
+    clearTimeout(veilleEssai);
+    dire2(txt,couleur);
+    if(essaiYT){ try{ essaiYT.destroy(); }catch(e){} essaiYT=null; }
+    const d=document.createElement('div'); d.id='essai-yt';
+    d.style.cssText='width:1px;height:1px;overflow:hidden;opacity:0;position:absolute';
+    $('#src-youtube').appendChild(d);
+  };
+  try{
+    essaiYT = new YT.Player('essai-yt', {
+      videoId: id || undefined,
+      playerVars: liste ? {listType:'playlist', list:liste, mute:1} : {mute:1},
+      events:{
+        onReady: e=>{ try{ e.target.stopVideo(); }catch(x){} fini('✅ Cette vidéo se lit ici', '#2E9E6B'); },
+        onError: e=>{
+          const t = (e.data===101||e.data===150) ? '⛔ Interdite hors de YouTube'
+                  : e.data===100 ? '⛔ Introuvable ou privée'
+                  : e.data===2   ? '⛔ Lien invalide'
+                  : '⛔ Refusée (code '+e.data+')';
+          fini(t, '#E05A52');
+        }
+      }
+    });
+  }catch(e){ fini('⛔ Essai impossible', '#E05A52'); return; }
+  veilleEssai=setTimeout(()=>fini('⚠️ Pas de réponse — ouvrez la page dans Chrome', '#F2994A'), 12000);
+});
+
+$('#btn-aide').addEventListener('click',()=>$('#dlg-aide').showModal());
+$('#dlg-ok').addEventListener('click',()=>$('#dlg-aide').close());
+$('#btn-lancer').addEventListener('click',lancer);
+
+/* ---------------- projection ---------------- */
+let minuteur=null, debutTranche=0, ecoule=0;
+
+function lancer(){
+  if(S.source==='fichiers' && !S.films.length){ alert('Choisis d’abord une ou plusieurs vidéos.'); return; }
+  if(S.source==='youtube' && !S.ytb){ alert('Colle d’abord un lien YouTube.'); return; }
+  const m=memoire(); m.tele={minutes:S.minutes,niveau:S.niveau,domaine:S.domaine,combien:S.combien}; sauver(m);
+
+  document.body.classList.add('projection');
+  monterRex('#scene-rex-2');
+  try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(()=>{}); }catch(e){}
+
+  $('#souci').hidden=true; $('#souci').classList.remove('ouvert');
+  /* YouTube remplace l'élément #cadre par son iframe : on le relit à chaque fois */
+  const cadre = ()=>document.getElementById('cadre');
+  if(S.source==='fichiers'){ if(cadre()) cadre().hidden=true; film.hidden=false; jouerFilm(0); }
+  else { film.hidden=true; if(cadre()) cadre().hidden=false; jouerYoutube(); }
+  demarrerTranche();
+  direEcran('film');
+}
+
+function jouerFilm(i){
+  S.iFilm=i;
+  film.src=URL.createObjectURL(S.films[i]);
+  film.play().catch(()=>{});
+}
+film.addEventListener('ended',()=>{
+  if(S.iFilm+1 < S.films.length) jouerFilm(S.iFilm+1);
+  else finProjection();
+});
+film.addEventListener('loadedmetadata',()=>{ dernierTemps=0; });
+
+/* ---------- YouTube ---------- */
+let lecteurYT=null, pretYT=false, veilleYT=null;
+
+function analyserLien(u){
+  u=String(u||'').trim();
+  const v=u.match(/(?:[?&]v=|youtu\.be\/|\/embed\/|\/shorts\/|\/live\/)([A-Za-z0-9_-]{6,})/);
+  const l=u.match(/[?&]list=([A-Za-z0-9_-]{6,})/);
+  return {id: v?v[1]:'', liste: l?l[1]:''};
+}
+
+function chargerAPI(){
+  return new Promise(res=>{
+    if(window.YT && window.YT.Player) return res(true);
+    const s=document.createElement('script');
+    s.src='https://www.youtube.com/iframe_api';
+    s.onerror=()=>res(false);
+    window.onYouTubeIframeAPIReady=()=>res(true);
+    document.head.appendChild(s);
+    setTimeout(()=>res(!!(window.YT && window.YT.Player)), 9000);
+  });
+}
+
+async function jouerYoutube(){
+  const {id, liste} = analyserLien(S.ytb);
+  if(!id && !liste){ souci('Ce lien n’est pas reconnu',
+      'Colle l’adresse d’une vidéo YouTube (youtube.com/watch?v=… ou youtu.be/…) ou d’une playlist.'); return; }
+  const ok = await chargerAPI();
+  if(!ok || !window.YT || !YT.Player){
+    souci('YouTube ne répond pas',
+      'Pas de connexion, ou YouTube est bloqué sur ce réseau. On peut aussi prendre un fichier vidéo sur l’appareil.');
+    return;
+  }
+  pretYT=false;
+  const options = {
+    playerVars:{autoplay:1, rel:0, modestbranding:1, playsinline:1, controls:1, iv_load_policy:3},
+    events:{
+      onReady: e=>{ pretYT=true; clearTimeout(veilleYT); try{ e.target.playVideo(); }catch(x){} },
+      onError: e=>soucisYT(e.data),
+      onStateChange: e=>{ if(e.data===YT.PlayerState.ENDED && !liste) finProjection(); }
+    }
+  };
+  if(liste){ options.playerVars.listType='playlist'; options.playerVars.list=liste; }
+  if(id) options.videoId=id;
+  try{ lecteurYT = new YT.Player('cadre', options); }
+  catch(e){ souci('YouTube n’a pas démarré', String(e).slice(0,120)); return; }
+
+  /* Sans ce garde-fou, une vidéo qui ne charge pas laisse un écran noir muet :
+     ni onReady ni onError ne viennent jamais. */
+  clearTimeout(veilleYT);
+  veilleYT=setTimeout(()=>{
+    if(pretYT || !document.body.classList.contains('projection')) return;
+    souci('YouTube n’a pas démarré',
+      'L’image reste noire. Trois causes possibles : pas de connexion, YouTube bloqué sur ce réseau, '+
+      'ou cette page est ouverte dans une fenêtre qui n’autorise pas YouTube — ouvrez-la dans Chrome. '+
+      'Sinon, passez par « Mes fichiers ».');
+  }, 14000);
+}
+
+function soucisYT(code){
+  const m = {
+    2:   ['Lien invalide', 'L’adresse de la vidéo n’est pas bonne. Vérifie le lien.'],
+    5:   ['Lecteur en défaut', 'Cette vidéo ne se lit pas dans ce navigateur. Essaie Chrome, ou une autre vidéo.'],
+    100: ['Vidéo introuvable', 'Elle a été supprimée, ou elle est privée.'],
+    101: ['Lecture interdite hors de YouTube', 'Le propriétaire de cette vidéo interdit qu’on la lise ailleurs que sur YouTube. Prends-en une autre, ou télécharge-la et passe par « Mes fichiers ».'],
+    150: ['Lecture interdite hors de YouTube', 'Le propriétaire de cette vidéo interdit qu’on la lise ailleurs que sur YouTube. Prends-en une autre, ou télécharge-la et passe par « Mes fichiers ».'],
+  }[code] || ['YouTube a refusé', 'Code ' + code + '. Essaie une autre vidéo.'];
+  souci(m[0], m[1]);
+}
+
+function souci(titre, texte){
+  clearInterval(minuteur);
+  $('#souci').innerHTML =
+    '<div class="boite"><h3>'+titre+'</h3><p>'+texte+'</p>'+
+    '<button class="btn vert" id="btn-retour-reglage">← Revenir au réglage</button></div>';
+  $('#souci').hidden=false; $('#souci').classList.add('ouvert');
+  $('#btn-retour-reglage').addEventListener('click',()=>{
+    $('#souci').classList.remove('ouvert');
+    finProjection();
+  });
+}
+
+/* ---------- commander l'image, quelle que soit la source ---------- */
+function etatImage(){
+  if(S.source==='fichiers') return {t: film.currentTime||0, lit: !film.paused};
+  if(lecteurYT && lecteurYT.getPlayerState){
+    try{ return {t: lecteurYT.getCurrentTime()||0, lit: lecteurYT.getPlayerState()===1}; }
+    catch(e){ return {t:0, lit:false}; }
+  }
+  return {t:0, lit:false};
+}
+const arreterImage=()=>{
+  if(S.source==='fichiers'){ film.pause(); return; }
+  try{ lecteurYT && lecteurYT.pauseVideo(); }catch(e){}
+};
+const relancerImage=()=>{
+  if(S.source==='fichiers'){ film.play().catch(()=>{}); return; }
+  try{ lecteurYT && lecteurYT.playVideo(); }catch(e){}
+};
+
+/* Le compte avance avec le film, pas avec l'horloge : si l'image se fige,
+   si on met en pause, si le réseau tousse, le temps ne court pas. */
+let dernierTemps=0;
+function demarrerTranche(){
+  ecoule=0; S.prevenu=false; debutTranche=Date.now(); dernierTemps=etatImage().t;
+  clearInterval(minuteur);
+  minuteur=setInterval(()=>{
+    const img=etatImage();
+    /* le temps n'avance que si l'image avance : en pause, pendant une publicité
+       qu'on saute, ou si l'enfant arrête lui-même, rien ne court. */
+    if(S.enPause || !img.lit){ dernierTemps=img.t; return; }
+    let pas=img.t-dernierTemps;
+    if(pas<0 || pas>5) pas=0;                // un saut dans la vidéo ne compte pas
+    ecoule += pas*1000; dernierTemps=img.t;
+    const reste = S.minutes*60000 - ecoule;
+    if(reste<=30000 && !S.prevenu && S.minutes*60000>45000){
+      S.prevenu=true;
+      bandeau.querySelector('#bandeau-txt').textContent='Rex arrive dans 30 secondes…';
+      bandeau.classList.add('montre');
+      setTimeout(()=>bandeau.classList.remove('montre'), 6000);
+    }
+    if(reste<=0) ouvrirPause();
+  }, 500);
+}
+
+/* ---------------- la pause ---------------- */
+function tirer(facile, tresFacile, avecBoutons){
+  const prog=PROG[S.niveau];
+  let bassin = S.domaine==='tout' ? prog.lecture.concat(prog.calcul) : prog[S.domaine].slice();
+  if(tresFacile){
+    const simples=['compter','son-lettre','mot-image','comparer','syllabe','lire-mot','son-complexe']
+      .filter(id=>bassin.includes(id));
+    if(simples.length) bassin=simples;
+  }
+  let q=tirerQuestion(pick(bassin), {facile:!!facile});
+  /* devant la télé, on doit toujours pouvoir répondre sans le micro */
+  for(let i=0; avecBoutons && (!q.choix || !q.choix.length) && i<12; i++)
+    q=tirerQuestion(pick(bassin), {facile:!!facile});
+  return q;
+}
+
+function ouvrirPause(){
+  clearInterval(minuteur);
+  S.enPause=true; S.pauses++; S.reussites=0;
+  arreterImage();
+  bandeau.classList.remove('montre');
+  pause.classList.add('ouvert');
+  humeur('coucou',2200);
+  dire(pick(['On fait une petite pause ! Réponds bien et le dessin animé repart.',
+             'Stop ! Une question, et tu retournes à ton dessin animé.',
+             'Petite pause. Si tu trouves, l’image repart tout de suite !']), poser);
+  setTimeout(()=>{ if(S.enPause && !S.q) poser(); }, 6000);
+}
+
+let veille=null, veille2=null;
+function poser(facile, tresFacile, avecBoutons){
+  clearTimeout(veille); clearTimeout(veille2);
+  S.q=tirer(facile, tresFacile, avecBoutons); S.essais=0; S.verrou=false;
+  const q=S.q;
+  /* personne ne répond ? Rex relance, puis change pour une question à boutons */
+  veille = setTimeout(()=>{ if(S.enPause && !S.verrou){ humeur('encourage',2000); dire('Tu cherches encore ? '+q.indice); } }, 35000);
+  veille2 = setTimeout(()=>{ if(S.enPause && !S.verrou){ humeur('explique',3000);
+      dire('On va faire plus simple. Touche la bonne réponse.', ()=>poser(true, true, true)); } }, 80000);
+  panneau.innerHTML=
+    '<div class="fil"><span class="etiq vert">'+SAVOIRS[q.id].nom+'</span>'+
+    (S.combien>1?'<span class="etiq">'+(S.reussites+1)+' / '+S.combien+'</span>':'')+
+    '<span style="flex:1"></span><span class="etiq">Pause n° '+S.pauses+'</span></div>'+
+    '<div class="consigne">'+q.consigne+'</div>'+
+    '<div class="scenevis'+(q.visuel?'':' vide')+'">'+rendreVisuel(q.visuel)+'</div>'+
+    (q.choix&&q.choix.length?
+      '<div class="reponses" id="reps">'+q.choix.map((c,i)=>
+        '<button class="rep" data-i="'+i+'"><span class="num">'+(i+1)+'</span>'+c.t+'</button>').join('')+'</div>':'')+
+    '<div class="outils">'+
+      (MICRO_OK?'<button class="micro" id="btn-micro"><span>🎤</span> Parler</button>':'')+
+      '<button class="btn ghost mini" id="btn-redire">🔁 Répéter</button>'+
+      '<button class="btn ghost mini" id="btn-indice">💡 Indice</button>'+
+    '</div>'+
+    '<div class="ecoute" id="ecoute"></div>';
+
+  const reps=$('#reps');
+  if(reps){
+    reps.addEventListener('click',e=>{ const b=e.target.closest('.rep'); if(b&&!b.disabled) repondre(parseInt(b.dataset.i,10), b); });
+    viser(0);
+  }
+  const bm=$('#btn-micro'); if(bm) bm.addEventListener('click',()=>ecouter(props=>{
+    const ok=props.some(p=>estJuste(S.q,p));
+    const z=$('#ecoute'); if(z) z.textContent='Tu as dit : « '+props[0]+' »';
+    let el=null;
+    if(S.q.choix&&S.q.choix.length){
+      const i=S.q.choix.findIndex(c=> S.q.type==='nombre'? Number(c.v)===Number(S.q.reponse) : REX.norm(c.v)===REX.norm(S.q.reponse));
+      if(ok&&i>=0) el=document.querySelector('.rep[data-i="'+i+'"]');
+    }
+    juger(ok, el);
+  }));
+  $('#btn-redire').addEventListener('click',()=>dire(q.voix||q.consigne));
+  $('#btn-indice').addEventListener('click',()=>{ humeur('explique',3000); dire(q.indice); });
+  humeur('montre',2200);
+  dire(q.voix||q.consigne);
+  direEcran('question');
+}
+
+/* viser une réponse à la télécommande */
+let vise=0;
+function viser(i){
+  const reps=[...document.querySelectorAll('.rep')];
+  if(!reps.length) return;
+  vise=(i+reps.length)%reps.length;
+  reps.forEach((b,k)=>b.classList.toggle('vise',k===vise));
+}
+function repondre(i, el){
+  const c=S.q.choix[i];
+  const ok = S.q.type==='nombre' ? Number(c.v)===Number(S.q.reponse) : REX.norm(c.v)===REX.norm(S.q.reponse);
+  juger(ok, el||document.querySelector('.rep[data-i="'+i+'"]'));
+}
+
+function juger(ok, el){
+  if(S.verrou) return;
+  const q=S.q;
+  clearTimeout(veille); clearTimeout(veille2);
+  if(ok){
+    S.verrou=true;
+    if(el) el.classList.add('juste');
+    document.querySelectorAll('.rep').forEach(b=>b.disabled=true);
+    bip('ok'); humeur(S.essais===0?'bravo':'saute',2000); stopEcoute();
+    if(window.REX3D && REX3D.pret()) REX3D.fete(S.essais===0 ? 3.4 : 2.2);
+    S.journal.push({id:q.id,dom:q.dom,juste:S.essais===0});
+    S.reussites++;
+    if(S.reussites>=S.combien){
+      dire(pick(['Bravo ! Tu peux continuer ton dessin animé.','Parfait ! L’image repart.','Très bien ! Retourne vite à ton film.']), fermerPause);
+      setTimeout(()=>{ if(S.enPause) fermerPause(); }, 7000);
+    } else {
+      dire('Bien ! Encore une question.', ()=>poser());
+      setTimeout(()=>{ if(S.enPause && S.verrou) poser(); }, 7000);
+    }
+    return;
+  }
+  S.essais++;
+  bip('ko');
+  if(el){ el.classList.add('faux'); setTimeout(()=>el.classList.remove('faux'),900); }
+  if(S.essais<2){
+    humeur('oups',1200);
+    setTimeout(()=>{ if(!S.verrou) humeur('encourage',2400); },1200);
+    dire('Ce n’est pas ça. Essaie encore : '+q.indice);
+    return;
+  }
+  S.verrou=true;
+  S.journal.push({id:q.id,dom:q.dom,juste:false});
+  document.querySelectorAll('.rep').forEach(b=>{
+    b.disabled=true;
+    const c=q.choix&&q.choix[parseInt(b.dataset.i,10)];
+    if(!c) return;
+    const bon = q.type==='nombre' ? Number(c.v)===Number(q.reponse) : REX.norm(c.v)===REX.norm(q.reponse);
+    if(bon) b.classList.add('juste');
+  });
+  humeur('explique');
+  const coin=document.createElement('div');
+  coin.innerHTML=blocTechnique(q);
+  const outils=panneau.querySelector('.outils');
+  outils.parentNode.insertBefore(coin.firstChild, outils);
+  const dur = S.essais>=2 && S.journal.slice(-3).every(x=>!x.juste);
+  dire('Je te donne une technique. '+q.technique+' '+q.explication+' On réessaie avec une autre question.',
+       ()=>{ humeur('encourage',1500); poser(true, dur); });
+  setTimeout(()=>{ if(S.enPause && S.verrou) poser(true, dur); }, 9000);
+}
+
+function fermerPause(){
+  if(!S.enPause) return;
+  S.enPause=false; S.q=null; taire(); stopEcoute(); clearTimeout(veille); clearTimeout(veille2);
+  direEcran('film');
+  pause.classList.remove('ouvert');
+  let n=3;
+  reprise.classList.add('ouvert');
+  $('#rebours').textContent=n;
+  const bat=setInterval(()=>{
+    n--;
+    if(n<=0){
+      clearInterval(bat);
+      reprise.classList.remove('ouvert');
+      relancerImage();
+      demarrerTranche();
+      return;
+    }
+    $('#rebours').textContent=n;
+    bip('ok');
+  },800);
+}
+
+function finProjection(){
+  clearInterval(minuteur); clearTimeout(veilleYT); pretYT=false;
+  if(lecteurYT){ try{ lecteurYT.destroy(); }catch(e){} lecteurYT=null;
+                 const n=document.createElement('div'); n.id='cadre'; n.hidden=true;
+                 const vieux=document.getElementById('cadre');
+                 if(vieux && vieux.parentNode) vieux.parentNode.replaceChild(n, vieux); }
+  S.enPause=false; taire(); stopEcoute(); clearTimeout(veille); clearTimeout(veille2);
+  pause.classList.remove('ouvert'); reprise.classList.remove('ouvert');
+  document.body.classList.remove('projection');
+  direEcran('fin');
+  try{ if(document.fullscreenElement) document.exitFullscreen(); }catch(e){}
+  monterRex('#scene-rex');
+  const n=S.journal.length, j=S.journal.filter(x=>x.juste).length;
+  if(n){
+    const par={};
+    S.journal.forEach(r=>{ par[r.id]=par[r.id]||{n:0,j:0}; par[r.id].n++; if(r.juste) par[r.id].j++; });
+    $('#recap').innerHTML='<strong>Séance terminée.</strong> '+S.pauses+' pause'+(S.pauses>1?'s':'')+', '+
+      n+' question'+(n>1?'s':'')+', '+j+' trouvée'+(j>1?'s':'')+' du premier coup.<br>'+
+      Object.keys(par).map(id=>SAVOIRS[id].nom+' : '+par[id].j+'/'+par[id].n).join(' · ');
+    humeur('danse',4000);
+    dire('C’est fini. Tu as répondu à '+nf(n)+' questions pendant ton dessin animé. Bravo !');
+  }
+  S.journal=[]; S.pauses=0;
+}
+
+/* ---------------- le téléphone comme manette ---------------- */
+let nManette=0, manetteLà=false, echecsManette=0;
+
+function direEcran(etat){
+  if(echecsManette>3) return;           // pas de relais : inutile de publier
+  const q=S.q;
+  const corps = (etat==='question' && q)
+    ? {etat:'question', consigne:q.consigne, choix:(q.choix||[]).map(c=>c.t)}
+    : {etat:etat, consigne:'', choix:[]};
+  fetch('/manette/ecran',{method:'POST',headers:{'Content-Type':'application/json'},
+                          body:JSON.stringify(corps)}).catch(()=>{});
+}
+
+async function ecouterManette(){
+  try{
+    const r=await fetch('/manette/attendre?depuis='+nManette,{cache:'no-store'});
+    const ev=await r.json();
+    manetteLà=true;
+    if(ev && ev.n) nManette=ev.n;
+    if(ev && ev.type && ev.type!=='rien') recevoirManette(ev);
+    echecsManette=0;
+    setTimeout(ecouterManette, 50);
+  }catch(e){
+    manetteLà=false;
+    /* page hébergée sans serveur de relais : on arrête de frapper à la porte */
+    if(++echecsManette>3) return;
+    setTimeout(ecouterManette, 3000);
+  }
+}
+
+function recevoirManette(ev){
+  if(!S.enPause || !S.q) return;         // pendant le film, la manette n'a rien à faire
+  const q=S.q, d=ev.donnees||{};
+  if(ev.type==='repeter'){ dire(q.voix||q.consigne); return; }
+  if(ev.type==='indice'){ humeur('explique',3000); dire(q.indice); return; }
+  if(ev.type==='reponse'){
+    const b=document.querySelector('.rep[data-i="'+d.i+'"]');
+    if(b && !b.disabled) repondre(d.i, b);
+    return;
+  }
+  if(ev.type==='micro'){
+    const props=d.props||[];
+    if(!props.length) return;
+    const z=$('#ecoute'); if(z) z.textContent='📱 « '+props[0]+' »';
+    const ok=props.some(p=>estJuste(q,p));
+    let el=null;
+    if(ok && q.choix && q.choix.length){
+      const i=q.choix.findIndex(c=> q.type==='nombre'? Number(c.v)===Number(q.reponse) : REX.norm(c.v)===REX.norm(q.reponse));
+      if(i>=0) el=document.querySelector('.rep[data-i="'+i+'"]');
+    }
+    juger(ok, el);
+  }
+}
+
+/* ---------------- télécommande et clavier ---------------- */
+let depuisEchap=0;
+document.addEventListener('keydown',e=>{
+  if(!document.body.classList.contains('projection')) return;
+  if(e.key==='Escape'){ if(!depuisEchap) depuisEchap=Date.now(); return; }
+  if(!S.enPause) return;
+  if(e.key>='1' && e.key<='9'){
+    const i=parseInt(e.key,10)-1;
+    const b=document.querySelector('.rep[data-i="'+i+'"]');
+    if(b&&!b.disabled){ e.preventDefault(); repondre(i,b); }
+    return;
+  }
+  if(e.key==='ArrowRight'||e.key==='ArrowDown'){ e.preventDefault(); viser(vise+1); }
+  if(e.key==='ArrowLeft' ||e.key==='ArrowUp'){ e.preventDefault(); viser(vise-1); }
+  if(e.key==='Enter'||e.key===' '){
+    const b=document.querySelectorAll('.rep')[vise];
+    if(b&&!b.disabled){ e.preventDefault(); repondre(parseInt(b.dataset.i,10),b); }
+  }
+  if(e.key==='m'||e.key==='M'){ const b=$('#btn-micro'); if(b) b.click(); }
+});
+document.addEventListener('keyup',e=>{
+  if(e.key!=='Escape') return;
+  const tenu=Date.now()-depuisEchap; depuisEchap=0;
+  if(tenu>1500) finProjection();
+});
+
+/* ---------------- départ ---------------- */
+monterRex('#scene-rex');
+const m0=memoire();
+if(m0.voix) Object.assign(REX.voix, m0.voix);
+if(m0.tele){
+  Object.assign(S, m0.tele);
+  [['g-minutes','minutes'],['g-niveau','niveau'],['g-domaine','domaine'],['g-combien','combien']].forEach(([id,ch])=>{
+    [...$('#'+id).children].forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.v==String(S[ch]))));
+  });
+  majRecap();
+}
+chargerVoix();
+sonderVoixEL();
+direEcran('attente');
+
+/* l'adresse à ouvrir sur le téléphone, et le point de départ de l'écoute :
+   on repart du dernier événement connu, sinon un appui d'une session précédente
+   viendrait répondre à la question d'aujourd'hui. */
+fetch('/manette/adresses').then(r=>r.json()).then(e=>{
+  nManette = e.n || 0;
+  ecouterManette();
+  const ici=location.hostname;
+  const sur = (ici!=='localhost' && ici!=='127.0.0.1') ? ici : (e.adresses&&e.adresses[0]);
+  if(!sur) return;
+  $('#adresse-manette').textContent='http://'+sur+':'+(e.port||location.port)+'/manette.html';
+  $('#bloc-manette').hidden=false;
+  if(ici==='localhost'||ici==='127.0.0.1'){
+    $('#adresse-manette').insertAdjacentHTML('afterend',
+      '<p class="sous" style="margin:8px 0 0;color:var(--orange-f);font-weight:700">'+
+      'Pour que le téléphone puisse se connecter, lance le serveur avec&nbsp;: python3 serveur.py --reseau</p>');
+  }
+}).catch(()=>{ ecouterManette(); });
+
+if(/[?&]debug/.test(location.search)){
+  window.__tele={S:S, ouvrirPause:ouvrirPause, poser:poser, juger:juger,
+                 fermerPause:fermerPause, finProjection:finProjection, lancer:lancer,
+                 etatImage:etatImage, yt:()=>lecteurYT, minutes:v=>{S.minutes=v;}};
+}
+})();
+</script>
+</body>
+</html>
