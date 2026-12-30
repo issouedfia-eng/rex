@@ -25,6 +25,8 @@ window.REX_SCENE = `      <div class="prof" id="rex">
         <img class="c-repos" src="media/coach-repos.webp" alt="Le Professeur Coach">
         <img class="c-bravo" src="media/coach-bravo.webp" alt="" loading="eager">
         <img class="c-non"   src="media/coach-non.webp"   alt="" loading="eager">
+        <div class="joueur" aria-hidden="true"></div>
+        <div class="bulles" aria-hidden="true"></div>
         <div class="voile"></div>
         <div class="bulle" id="bulle" aria-live="polite">Bonjour. Installe-toi, on commence.</div>
       </div>`;
@@ -52,11 +54,33 @@ body{background:#F4F1EA!important}
   padding:10px 10px 0;display:flex;flex-direction:column;align-items:center}
 .prof img{width:100%;max-width:330px;height:auto;display:none}
 .prof .c-repos{display:block}
-/* il applaudit quand c'est trouvé, il écarte les bras quand ça rate. */
-#rex.bravo .c-repos,#rex.encourage .c-repos{display:none}
-#rex.bravo .c-bravo,#rex.encourage .c-bravo{display:block}
+/* Il applaudit UNIQUEMENT quand c'est trouvé.
+   « encourage » arrive juste après une erreur : l'y relier le faisait
+   applaudir une faute. Il reste neutre pendant qu'on cherche. */
+#rex.bravo .c-repos{display:none}
+#rex.bravo .c-bravo{display:block}
 #rex.oups .c-repos,#rex.triste .c-repos{display:none}
 #rex.oups .c-non,#rex.triste .c-non{display:block}
+
+/* ====== la célébration se joue ICI, à la place du coach ====== */
+.prof .joueur{position:absolute;inset:10px 10px 0;z-index:3;display:none;
+  align-items:flex-end;justify-content:center;background:#fff;border-radius:14px}
+.prof.fete .joueur{display:flex;animation:entree .45s cubic-bezier(.2,1.5,.4,1)}
+.prof.fete .c-repos,.prof.fete .c-bravo,.prof.fete .c-non{visibility:hidden}
+@keyframes entree{from{opacity:0;transform:translateX(26%) scale(.9)}to{opacity:1;transform:none}}
+.prof .joueur img{width:100%;max-width:330px;height:auto;display:block}
+.prof .joueur .cri{position:absolute;left:0;right:0;top:6%;text-align:center;
+  font-family:'Baloo 2',system-ui,sans-serif;font-weight:800;color:#1E7A4D;
+  font-size:clamp(1.5rem,3.4vw,2.6rem);letter-spacing:.02em;
+  text-shadow:0 2px 0 #fff,0 0 14px #fff;animation:cri .5s cubic-bezier(.2,1.6,.4,1)}
+@keyframes cri{from{transform:scale(.4) rotate(-7deg);opacity:0}to{transform:none;opacity:1}}
+.prof .joueur .qui{position:absolute;left:0;right:0;bottom:8px;text-align:center;
+  font-family:'Baloo 2',system-ui,sans-serif;font-weight:700;color:#5A6676;font-size:.95rem}
+/* les pastilles qui montent, à la place des confettis plein écran */
+.prof .bulles{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;display:none}
+.prof.fete .bulles{display:block}
+.prof .bulles i{position:absolute;bottom:-24px;font-size:26px;animation:monte linear forwards}
+@keyframes monte{to{transform:translateY(-105%) rotate(var(--t));opacity:0}}
 .prof .voile{display:none}
 
 /* ce qu'il dit : une bulle posée sous lui */
