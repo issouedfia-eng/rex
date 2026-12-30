@@ -368,7 +368,7 @@ function traiter(ok, el, entendu){
     /* Il a trouvé le mot. Avant de célébrer, on le lui fait montrer sur l'image :
        c'est là que ça s'installe. Pas de deuxième étoile, c'est la même question. */
     if(q.suite){
-      dire(pick(BRAVOS)+' Maintenant, montre-moi sur l’image.', ()=>poserSuite(q.suite), 'maitre');
+      dire(pick(BRAVOS), ()=>dire('Maintenant, montre-moi sur l’image.', ()=>poserSuite(q.suite), 'maitre'), 'maitre');
       return;
     }
     /* La celebration d'un joueur ne tombe pas a chaque reponse, sinon elle
@@ -379,7 +379,7 @@ function traiter(ok, el, entendu){
       S.depuisFete = 0;
       S.seuilFete = (S.seuilFete === 3) ? 4 : 3;
     }
-    const mot=pick(BRAVOS)+(S.prenom&&Math.random()<.4?' '+S.prenom+' !':'');
+    const mot=pick(BRAVOS);   // sans le prénom : la phrase reste la même, donc en cache
     /* Juste du premier coup ne veut pas dire compris. La maîtresse redit
        pourquoi, à chaque fois — c'est la phrase qui reste. */
     const coin2=document.createElement('div');
@@ -396,7 +396,7 @@ function traiter(ok, el, entendu){
   if(S.essais<2){
     humeur('oups',2600);
     setTimeout(()=>{ if(!S.verrou) humeur('encourage',2600); }, 1200);
-    dire(pick(COURAGES)+' '+q.indice, null, 'maitresse');
+    dire(pick(COURAGES), ()=>dire(q.indice, null, 'maitresse'), 'maitresse');
     return;
   }
   S.verrou=true;
@@ -415,8 +415,10 @@ function traiter(ok, el, entendu){
   coin.innerHTML=blocTechnique(q);
   const outils=document.querySelector('.outils');
   outils.parentNode.insertBefore(coin.firstChild, outils);
-  dire('Ce n’est pas grave. Écoute bien. '+q.technique+' '+q.explication,
-       ()=>{ humeur('encourage',1800); suivante(); }, 'maitresse');
+  dire('Ce n’est pas grave. Écoute bien.',
+       ()=>dire(q.technique,
+         ()=>dire(q.explication, ()=>{ humeur('encourage',1800); suivante(); }, 'maitresse'),
+       'maitresse'), 'maitresse');
 }
 
 let minuteurSuite=null;
