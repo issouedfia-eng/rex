@@ -49,6 +49,8 @@
 <script src="foot.js"></script>
 <script src="schemas.js"></script>
 <script src="contenu-sciences.js"></script>
+<script src="contenu-francais.js"></script>
+<script src="contenu-cm1.js"></script>
 <script src="rex.js"></script>
 <script>
 (function(){
@@ -92,9 +94,10 @@ function accueil(){
      '<button class="pill" data-v="cm1" aria-pressed="true"><span class="emo">4️⃣</span> CM1</button>'+
    '</div></div>'+
    '<div class="bloc"><span class="lab">Aujourd’hui on travaille</span><div class="choix" id="g-domaine">'+
-     '<button class="pill" data-v="sciences" aria-pressed="'+(S.domaine==='sciences')+'"><span class="emo">🫀</span> Sciences</button>'+
-     '<button class="pill" data-v="agriculture" aria-pressed="'+(S.domaine==='agriculture')+'"><span class="emo">🌱</span> Agriculture</button>'+
-     '<button class="pill" data-v="tout" aria-pressed="'+(S.domaine==='tout')+'"><span class="emo">🌟</span> Les deux</button>'+
+     matieres().map(function(m){
+       return '<button class="pill" data-v="'+m.cle+'" aria-pressed="'+(S.domaine===m.cle)+'">'+
+              '<span class="emo">'+m.emo+'</span> '+m.nom+'</button>'; }).join('')+
+     '<button class="pill" data-v="tout" aria-pressed="'+(S.domaine==='tout')+'"><span class="emo">🌟</span> Tout</button>'+
    '</div></div>'+
    '<div class="bloc"><span class="lab">Une notion précise ?</span>'+
      '<select id="sel-notion" style="font-family:\'Baloo 2\';font-weight:700;font-size:1.05rem;padding:13px 16px;border-radius:16px;border:3px solid #F0E2C6;background:#fff;color:var(--encre);max-width:100%;width:min(520px,100%)">'+
@@ -152,19 +155,40 @@ function combien(id){
   return 10;
 }
 
+/* Les matières viennent du programme lui-même : ajouter un fichier de
+   contenu suffit, l'accueil et le bilan suivent. */
+const ETIQ={ sciences:{nom:'Sciences',emo:'🫀'}, agriculture:{nom:'Agriculture',emo:'🌱'},
+             francais:{nom:'Français',emo:'📖'}, histoire:{nom:'Histoire',emo:'🏛️'},
+             geographie:{nom:'Géographie',emo:'🗺️'}, calcul:{nom:'Calcul',emo:'🔢'},
+             /* le bilan affiche la sous-matière du français, plus parlante qu'un seul mot */
+             morale:{nom:'Morale',emo:'🕊️'}, vocabulaire:{nom:'Vocabulaire',emo:'📖'},
+             grammaire:{nom:'Grammaire',emo:'✍️'}, conjugaison:{nom:'Conjugaison',emo:'⏳'},
+             orthographe:{nom:'Orthographe',emo:'🔤'}, redaction:{nom:'Rédaction',emo:'📝'},
+             civique:{nom:'Éducation civique',emo:'🤝'} };
+function matieres(){
+  const prog=PROG[S.niveau]||{};
+  return Object.keys(prog).map(function(c){
+    const e=ETIQ[c]||{nom:c,emo:'•'};
+    return {cle:c, nom:e.nom, emo:e.emo, notions:prog[c]};
+  });
+}
+
 function listeNotions(){
   const prog=PROG[S.niveau];
   const nom=id=>SAVOIRS[id]?SAVOIRS[id].nom:id;
   const ligne=id=>'<option value="'+id+'">'+esc(nom(id))+' — '+combien(id)+' exercices</option>';
   return '<option value="">🎲 Au hasard</option>'+
-    '<optgroup label="🫀 Sciences">'+prog.sciences.map(ligne).join('')+'</optgroup>'+
-    '<optgroup label="🌱 Agriculture">'+prog.agriculture.map(ligne).join('')+'</optgroup>';
+    matieres().map(function(m){
+      return '<optgroup label="'+m.emo+' '+m.nom+'">'+m.notions.map(ligne).join('')+'</optgroup>';
+    }).join('');
 }
 
 function demarrer(){
   const prog=PROG[S.niveau];
   if(S.mode==='eval'){
-    const bassin = S.domaine==='tout' ? prog.sciences.concat(prog.agriculture) : prog[S.domaine].slice();
+    const bassin = S.domaine==='tout'
+      ? matieres().reduce(function(t,m){ return t.concat(m.notions); },[])
+      : (prog[S.domaine]||[]).slice();
     S.blocs = mel(bassin).slice(0,5).map(id=>({id,lecon:false,n:2}));
   } else if(S.notion && SAVOIRS[S.notion]){
     /* une notion choisie : la leçon, puis une série dessus.
@@ -172,8 +196,11 @@ function demarrer(){
     S.blocs = [{id:S.notion, lecon:true, n:combien(S.notion)}];
   } else {
     let sk;
-    if(S.domaine==='tout') sk = [pick(prog.sciences), pick(prog.agriculture)];
-    else sk = mel(prog[S.domaine]).slice(0,2);
+    if(S.domaine==='tout'){
+      const ms=mel(matieres()).slice(0,2);
+      sk = ms.map(function(m){ return pick(m.notions); });
+    }
+    else sk = mel((prog[S.domaine]||[]).slice()).slice(0,2);
     S.blocs = sk.map(id=>({id, lecon:true, n:Math.round(combien(id)/2)}));
   }
   S.iBloc=0; S.iQ=0; S.resultats=[]; S.etoiles=0; S.facile={}; S.suiteFautes=0;
@@ -494,7 +521,7 @@ function bilan(){
     '<div style="overflow-x:auto"><table class="bilan"><thead><tr><th>Ce qu’on a travaillé</th><th>Matière</th><th>Réussi</th><th>Niveau</th></tr></thead><tbody>'+
     lignes.map(l=>{
       const p=l.somme/l.n, [c,t]=verdict(p);
-      return '<tr><td style="font-weight:700">'+SAVOIRS[l.id].nom+'</td><td>'+(l.dom==='agriculture'?'🌱 Agriculture':'🫀 Sciences')+'</td>'+
+      return '<tr><td style="font-weight:700">'+SAVOIRS[l.id].nom+'</td><td>'+((ETIQ[l.dom]&&(ETIQ[l.dom].emo+' '+ETIQ[l.dom].nom))||l.dom)+'</td>'+
              '<td>'+Math.round(p*100)+' %</td><td><span class="badge '+c+'">'+t+'</span></td></tr>';
     }).join('')+
     '</tbody></table></div>'+
